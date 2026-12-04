@@ -39,3 +39,8 @@ npm run build
 ## GitHub Pages
 
 本專案使用 `.github/workflows/deploy-pages.yml` 部署。推送到 `main` 後，GitHub Actions 會自動建置 `app` 並發布 `app/dist` 到 GitHub Pages。
+
+## 展示與維護入口
+
+- 一般瀏覽可使用「天花設備」試排與「版本」備份；建築物件、遮雨棚、停車、招牌及材質編輯預設收起，畫面不能直接拖動這些物件。
+- 維護時按右上角「維護」，即可恢復舊編輯入口與物件拖曳；關閉維護模式會收起編輯面板。重新載入網頁後會回到一般瀏覽模式。

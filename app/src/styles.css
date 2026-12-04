@@ -1163,3 +1163,22 @@ body,
     flex-basis: 44px;
   }
 }
+.ceiling-editor {
+  position: fixed; z-index: 12; top: 86px; right: 14px; width: min(360px, calc(100vw - 28px));
+  max-height: calc(100vh - 102px); overflow: auto; padding: 14px; display: grid; gap: 10px;
+}
+.ceiling-editor[hidden] { display: none; }
+.ceiling-editor__header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.ceiling-editor__header > div:last-child { display: flex; gap: 4px; }
+.ceiling-editor.is-collapsed > :not(.ceiling-editor__header) { display: none; }
+.ceiling-editor__header strong, .ceiling-editor__header span { display: block; }
+.ceiling-editor__header span, .ceiling-note { color: #68767b; font-size: 12px; }
+.ceiling-field, .ceiling-fields label { display: grid; gap: 4px; font-size: 12px; }
+.ceiling-field > select, .ceiling-fields input { min-width: 0; width: 100%; box-sizing: border-box; }
+.ceiling-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ceiling-note { margin: 0; line-height: 1.5; }
+#app:not(.maintenance-mode) .tools [aria-label="編輯工具"] button:not(#toggleCeilingEditor):not(#toggleMaintenance):not(#togglePlanStorage) { display: none; }
+@media (max-width: 700px) {
+  .ceiling-editor { top: auto; right: 10px; bottom: 10px; left: 10px; width: auto; max-height: 43vh; padding: 11px; gap: 7px; }
+  .ceiling-fields { gap: 6px; }
+}

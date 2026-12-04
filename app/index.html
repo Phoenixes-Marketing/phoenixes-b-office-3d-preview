@@ -19,6 +19,9 @@
             <button id="topView" class="icon-button" type="button" title="切換俯視視角" aria-label="切換俯視視角"><i data-lucide="scan"></i><span>俯視</span></button>
             <button id="toggleCadView" class="icon-button" type="button" title="切換黑白 2D 平面圖" aria-label="切換黑白 2D 平面圖"><i data-lucide="drafting-compass"></i><span>2D 圖</span></button>
           </div>
+          <div class="tool-group" aria-label="空間配置">
+            <button id="toggleCeilingEditor" class="icon-button" type="button" title="天花板、空調與照明試排" aria-label="天花板、空調與照明試排" aria-expanded="false" aria-controls="ceilingEditor"><i data-lucide="lightbulb"></i><span>天花設備</span></button>
+          </div>
           <div class="tool-group" aria-label="顯示工具">
             <button id="toggleRoof" class="icon-button is-active" type="button" title="隱藏平屋頂" aria-label="隱藏平屋頂" aria-pressed="true"><i data-lucide="house"></i><span>屋頂</span></button>
             <button id="toggleWallHeight" class="icon-button" type="button" title="調整牆面與柱子高度" aria-label="調整牆面與柱子高度" aria-expanded="false" aria-controls="wallHeightPanel"><i data-lucide="ruler"></i><span>高度</span></button>
@@ -27,6 +30,7 @@
             <button id="toggleLabels" class="icon-button" type="button" title="顯示空間標籤" aria-label="顯示空間標籤" aria-pressed="false"><i data-lucide="tags"></i><span>標籤</span></button>
           </div>
           <div class="tool-group" aria-label="編輯工具">
+            <button id="toggleMaintenance" class="icon-button" type="button" title="開啟維護模式" aria-label="開啟維護模式" aria-pressed="false"><i data-lucide="wrench"></i><span>維護</span></button>
             <button id="toggleCanopyEditor" class="icon-button" type="button" title="開啟遮雨棚編輯" aria-label="開啟遮雨棚編輯" aria-expanded="false" aria-controls="canopyEditor"><i data-lucide="umbrella"></i><span>雨棚</span></button>
             <button id="toggleParkingEditor" class="icon-button" type="button" title="開啟停車規劃" aria-label="開啟停車規劃" aria-expanded="false" aria-controls="parkingEditor"><i data-lucide="square-parking"></i><span>停車</span></button>
             <button id="toggleSignEditor" class="icon-button" type="button" title="開啟屋頂招牌編輯" aria-label="開啟屋頂招牌編輯" aria-expanded="false" aria-controls="signEditor"><i data-lucide="type"></i><span>招牌</span></button>
@@ -36,6 +40,22 @@
           </div>
         </div>
       </header>
+      <section class="hud ceiling-editor" id="ceilingEditor" hidden>
+        <div class="ceiling-editor__header"><div><strong>天花板／冷氣／照明試排</strong><span>配置估算｜非施工圖</span></div><div><button id="collapseCeilingEditor" class="mini-icon-button" type="button" title="收合試排面板" aria-label="收合試排面板" aria-expanded="true"><i data-lucide="chevron-down"></i></button><button id="closeCeilingEditor" class="mini-icon-button" type="button" title="關閉" aria-label="關閉天花設備"><i data-lucide="x"></i></button></div></div>
+        <label class="ceiling-field"><span>方案</span><select id="ceilingScheme"><option value="mixed">局部平頂</option><option value="flat">全區平頂</option><option value="open">工業風外露</option></select></label>
+        <label class="ceiling-field"><span>區域</span><select id="ceilingRoom"><option value="lobby">入口／櫃檯（約 29 m²）</option><option value="meeting">20 人會議室（約 56 m²）</option><option value="business">業務辦公區（約 45 m²）</option><option value="accounting">會計區（約 28 m²）</option></select></label>
+        <div class="ceiling-fields">
+          <label><span id="ceilingHeightLabel">平頂高度 m</span><input id="ceilingHeight" type="number" min="2.4" max="5.5" step="0.05"></label>
+          <label><span>冷房能力 kW（估算）</span><input id="coolingCapacity" type="number" min="0" max="100" step="0.1"></label>
+          <label><span>單盞燈具 W</span><input id="lampWattage" type="number" min="1" max="500" step="1"></label>
+          <label><span>燈具數量</span><input id="lampCount" type="number" min="0" max="100" step="1"></label>
+        </div>
+        <div class="ceiling-field"><span>目前燈具總瓦數</span><output id="lampTotal">0 W</output></div>
+        <div class="ceiling-field"><span>點位 X／Z（cm）</span><div class="ceiling-fields"><label><span>選取點 X</span><input id="ceilingPointX" type="number" step="5"></label><label><span>選取點 Z</span><input id="ceilingPointZ" type="number" step="5"></label></div></div>
+        <label class="ceiling-field"><span>編輯點位</span><select id="ceilingPoint"><option value="">選擇設備點</option></select></label>
+        <label class="ceiling-field"><span>照明分路（燈具點）</span><select id="ceilingCircuit"><option value="window">窗側</option><option value="inner">內側</option><option value="projection">投影區</option><option value="aisle">走道</option></select></label>
+        <p id="ceilingNote" class="ceiling-note">可在 2D 圖拖曳橘色燈具與藍色風口；需核對梁底、消防、照度及空調計算。</p>
+      </section>
       <section class="hud panel wall-height-panel" id="wallHeightPanel" hidden>
         <label class="wall-height-control">
           <span><i class="wall-swatch wall-swatch--exterior" aria-hidden="true"></i>外牆 <output id="exteriorWallHeightValue">5.60m</output></span>
