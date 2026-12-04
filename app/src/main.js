@@ -1,6 +1,7 @@
 import "./styles.css";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createIcons, icons } from "lucide";
 
 createIcons({ icons });
@@ -31,6 +32,17 @@ const toggleMaintenanceButton = document.querySelector("#toggleMaintenance");
 const ceilingEditor = document.querySelector("#ceilingEditor");
 const ceilingSchemeInput = document.querySelector("#ceilingScheme");
 const ceilingRoomInput = document.querySelector("#ceilingRoom");
+const presentationRoomInput = document.querySelector("#presentationRoom");
+const presentationPanel = document.querySelector("#presentationPanel");
+const presentationHint = document.querySelector("#presentationHint");
+const presentationSchemeButtons = [...document.querySelectorAll("[data-presentation-scheme]")];
+const presentationInteriorButton = document.querySelector("#presentationInterior");
+const presentationPlanButton = document.querySelector("#presentationPlan");
+const walkPanel = document.querySelector("#walkPanel");
+const walkButtons = [...walkPanel.querySelectorAll("[data-walk-key]")];
+const toggleExteriorViewButton = document.querySelector("#toggleExteriorView");
+const advancedToolbar = document.querySelector("#advancedToolbar");
+const toggleAdvancedPanelButton = document.querySelector("#toggleAdvancedPanel");
 const ceilingHeightInput = document.querySelector("#ceilingHeight");
 const coolingCapacityInput = document.querySelector("#coolingCapacity");
 const lampWattageInput = document.querySelector("#lampWattage");
@@ -172,7 +184,6 @@ renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xe8ecef);
-scene.fog = new THREE.Fog(0xe8ecef, 30, 68);
 
 const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 180);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -258,10 +269,10 @@ root.add(floorGroup, wallGroup, furnitureGroup, fixtureGroup, labelGroup, roofGr
 
 const materials = {
   siteGround: new THREE.MeshStandardMaterial({ color: 0xe5e8e4, roughness: 0.86 }),
-  floor: new THREE.MeshStandardMaterial({ color: 0xded5c5, roughness: 0.72 }),
+  floor: new THREE.MeshStandardMaterial({ color: 0xcec2af, map: createSurfaceTexture(true), roughness: 0.66 }),
   platformSide: new THREE.MeshStandardMaterial({ color: 0xbfc4bf, roughness: 0.8 }),
   step: new THREE.MeshStandardMaterial({ color: 0xd7d2c8, roughness: 0.78 }),
-  wall: new THREE.MeshStandardMaterial({ color: 0xf6f4ee, roughness: 0.78 }),
+  wall: new THREE.MeshStandardMaterial({ color: 0xf6f4ee, map: createSurfaceTexture(false), roughness: 0.9 }),
   wallTop: new THREE.MeshStandardMaterial({ color: 0xd8b174, roughness: 0.62 }),
   exteriorWall: new THREE.MeshStandardMaterial({ color: 0x8c9597, roughness: 0.84 }),
   exteriorWallTop: new THREE.MeshStandardMaterial({ color: 0x8c9597, roughness: 0.84 }),
@@ -331,15 +342,20 @@ const materials = {
   skin: new THREE.MeshStandardMaterial({ color: 0xd7a482, roughness: 0.65 }),
   humanCloth: new THREE.MeshStandardMaterial({ color: 0x6f8790, roughness: 0.78 }),
 };
+materials.exteriorWall.map = materials.wall.map;
 
 const ceilingMaterials = {
-  panel: new THREE.MeshStandardMaterial({ color: 0xd7e0e2, transparent: true, opacity: 0.24, roughness: 0.85, depthWrite: false }),
-  lamp: new THREE.MeshStandardMaterial({ color: 0xf4a33b, emissive: 0x61330a, roughness: 0.5 }),
-  air: new THREE.MeshStandardMaterial({ color: 0x3d91ad, roughness: 0.6 }),
-  service: new THREE.MeshStandardMaterial({ color: 0x7b858b, roughness: 0.8 }),
+  panel: new THREE.MeshStandardMaterial({ color: 0xaebaba, transparent: true, opacity: 0.18, roughness: 0.85, depthWrite: false, side: THREE.DoubleSide }),
+  panelInterior: new THREE.MeshStandardMaterial({ color: 0xe0e5e2, roughness: 0.85 }),
+  lamp: new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffc84c, emissiveIntensity: 1.25, roughness: 0.42 }),
+  air: new THREE.MeshStandardMaterial({ color: 0xe2e7e4, roughness: 0.62, metalness: 0.16 }),
+  service: new THREE.MeshStandardMaterial({ color: 0x697579, roughness: 0.72, metalness: 0.25 }),
+  supplyDuct: new THREE.MeshStandardMaterial({ color: 0x9eacb2, roughness: 0.57, metalness: 0.22 }),
+  returnDuct: new THREE.MeshStandardMaterial({ color: 0x526873, roughness: 0.72, metalness: 0.17 }),
+  exhaustDuct: new THREE.MeshStandardMaterial({ color: 0x8b735e, roughness: 0.78 }),
   selected: new THREE.MeshStandardMaterial({ color: 0xffc04b, emissive: 0x513500, roughness: 0.48 }),
   pick: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
-  roofSection: new THREE.MeshStandardMaterial({ color: 0x8c9597, transparent: true, opacity: 0.28, roughness: 0.72, depthWrite: false }),
+  roofSection: new THREE.MeshStandardMaterial({ color: 0x8c9597, transparent: true, opacity: 0.18, roughness: 0.72, depthWrite: false, side: THREE.DoubleSide }),
 };
 
 const ENTRANCE_FACADE_SURFACES = {
@@ -370,6 +386,42 @@ const cadMaterials = {
 
 const stableWallMaterials = new Map();
 const stableConnectionMaterials = new Map();
+
+function createSurfaceTexture(tiled) {
+  const size = tiled ? 256 : 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext("2d");
+  const pixels = context.createImageData(size, size);
+  let seed = 781;
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const grain = (seed >>> 24) / 255;
+      const tile = ((x >> 7) * 3 + (y >> 7) * 7) % 5;
+      const joint = tiled && (x % 128 < 2 || y % 128 < 2);
+      const tone = joint ? 177 + grain * 12 : tiled ? 218 + tile * 4 + grain * 16 : 231 + grain * 24;
+      const i = (y * size + x) * 4;
+      pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = tone;
+      pixels.data[i + 3] = 255;
+    }
+  }
+  context.putImageData(pixels, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function scaleSurfaceUV(geometry, tileSize) {
+  const { position, normal, uv } = geometry.attributes;
+  for (let i = 0; i < uv.count; i += 1) {
+    const u = normal.getX(i) === 0 ? position.getX(i) : position.getZ(i);
+    const v = normal.getY(i) === 0 ? position.getY(i) : position.getZ(i);
+    uv.setXY(i, u / tileSize, v / tileSize);
+  }
+}
 
 function adjustFacadeHexColor(hexColor, definition) {
   const hex = String(hexColor).replace("#", "");
@@ -694,6 +746,16 @@ let parkingEditorOpen = false;
 let signEditorOpen = false;
 let facadeMaterialPanelOpen = false;
 let ceilingEditorOpen = false;
+let presentationMode = true;
+let presentationExteriorView = false;
+let presentationRoom = "overview";
+let presentationView = "plan";
+const walkKeys = new Set();
+const walkPointers = new Map();
+const walkKeyAliases = { ArrowUp: "KeyW", ArrowLeft: "KeyA", ArrowDown: "KeyS", ArrowRight: "KeyD" };
+let walkLook = null;
+let walkFrameTime = 0;
+let advancedPanelOpen = false;
 let maintenanceMode = false;
 let ceilingDesigns;
 let selectedCeilingPointId = "";
@@ -745,7 +807,6 @@ let roofVisible = true;
 let parkingVisible = true;
 let labelsVisible = false;
 const defaultBackground = new THREE.Color(0xe8ecef);
-const defaultFog = scene.fog;
 const roofSignTextureCache = new Map();
 let phoenixesLogoImage = null;
 let renderFrameId = null;
@@ -784,6 +845,7 @@ async function init() {
     z: (bounds.z0 + bounds.z1) / 2,
   };
   ceilingDesigns = createDefaultCeilingDesigns();
+  populateCeilingRoomOptions();
   systemBaselinePlan = normalizePlanState(baselineData);
   applyPlanState(systemBaselinePlan);
   workspace = loadWorkspace();
@@ -792,9 +854,12 @@ async function init() {
   refreshPlanStorageStatus();
   setupLights();
   buildScene();
-  setCameraPreset("default");
+  applyPresentationLayers();
+  syncPresentationControls();
+  rebuildCeilingPreview();
   bindControls();
   resize();
+  setCameraPreset("presentation");
   requestRender(true);
 }
 
@@ -1176,14 +1241,21 @@ function createObjectId(prefix) {
   return `${prefix}-user-${Date.now().toString(36)}-${random}`;
 }
 
+function closeOtherEditors(keep) {
+  const editors = [
+    [wallHeightPanel, setWallHeightPanelOpen], [planStoragePanel, setPlanStoragePanelOpen],
+    [columnEditor, setColumnEditorOpen], [canopyEditor, setCanopyEditorOpen],
+    [parkingEditor, setParkingEditorOpen], [signEditor, setSignEditorOpen],
+    [facadeMaterialPanel, setFacadeMaterialPanelOpen], [ceilingEditor, setCeilingEditorOpen],
+  ];
+  for (const [panel, setOpen] of editors) {
+    if (panel && !panel.hidden && panel !== keep) setOpen(false);
+  }
+}
+
 function setWallHeightPanelOpen(open) {
   wallHeightPanelOpen = open;
-  if (open && planStoragePanelOpen) setPlanStoragePanelOpen(false);
-  if (open && canopyEditorOpen) setCanopyEditorOpen(false);
-  if (open && parkingEditorOpen) setParkingEditorOpen(false);
-  if (open && signEditorOpen) setSignEditorOpen(false);
-  if (open && facadeMaterialPanelOpen) setFacadeMaterialPanelOpen(false);
-  if (open && columnEditorOpen) setColumnEditorCollapsed(true);
+  if (open) closeOtherEditors(wallHeightPanel);
   if (wallHeightPanel) wallHeightPanel.hidden = !open;
   toggleWallHeightButton?.classList.toggle("is-active", open);
   toggleWallHeightButton?.setAttribute("aria-expanded", String(open));
@@ -1192,12 +1264,7 @@ function setWallHeightPanelOpen(open) {
 function setPlanStoragePanelOpen(open) {
   planStoragePanelOpen = open;
   if (open) {
-    setWallHeightPanelOpen(false);
-    setCanopyEditorOpen(false);
-    setParkingEditorOpen(false);
-    setSignEditorOpen(false);
-    setFacadeMaterialPanelOpen(false);
-    if (columnEditorOpen) setColumnEditorOpen(false);
+    closeOtherEditors(planStoragePanel);
     refreshPlanStorageStatus();
   }
   if (planStoragePanel) planStoragePanel.hidden = !open;
@@ -1233,12 +1300,7 @@ function setColumnEditorOpen(open) {
   toggleColumnEditorButton?.setAttribute("aria-expanded", String(open));
   if (open) {
     setColumnEditorCollapsed(false);
-    setWallHeightPanelOpen(false);
-    setPlanStoragePanelOpen(false);
-    setCanopyEditorOpen(false);
-    setParkingEditorOpen(false);
-    setSignEditorOpen(false);
-    setFacadeMaterialPanelOpen(false);
+    closeOtherEditors(columnEditor);
   } else {
     selectedColumnId = null;
     selectedObject = null;
@@ -1254,12 +1316,7 @@ function setCanopyEditorOpen(open) {
   toggleCanopyEditorButton?.classList.toggle("is-active", open);
   toggleCanopyEditorButton?.setAttribute("aria-expanded", String(open));
   if (open) {
-    setWallHeightPanelOpen(false);
-    setPlanStoragePanelOpen(false);
-    setParkingEditorOpen(false);
-    setSignEditorOpen(false);
-    setFacadeMaterialPanelOpen(false);
-    if (columnEditorOpen) setColumnEditorOpen(false);
+    closeOtherEditors(canopyEditor);
     if (!selectedCanopyId || !editableCanopies.some((item) => item.id === selectedCanopyId)) {
       selectedCanopyId = editableCanopies[0]?.id ?? null;
     }
@@ -1280,12 +1337,7 @@ function setSignEditorOpen(open) {
   toggleSignEditorButton?.classList.toggle("is-active", open);
   toggleSignEditorButton?.setAttribute("aria-expanded", String(open));
   if (open) {
-    setWallHeightPanelOpen(false);
-    setPlanStoragePanelOpen(false);
-    setCanopyEditorOpen(false);
-    setParkingEditorOpen(false);
-    setFacadeMaterialPanelOpen(false);
-    if (columnEditorOpen) setColumnEditorOpen(false);
+    closeOtherEditors(signEditor);
     if (!selectedSignId || !editableSigns.some((item) => item.id === selectedSignId)) {
       selectedSignId = editableSigns[0]?.id ?? null;
     }
@@ -1301,12 +1353,7 @@ function setFacadeMaterialPanelOpen(open) {
   toggleFacadeMaterialButton?.classList.toggle("is-active", open);
   toggleFacadeMaterialButton?.setAttribute("aria-expanded", String(open));
   if (open) {
-    setWallHeightPanelOpen(false);
-    setPlanStoragePanelOpen(false);
-    setCanopyEditorOpen(false);
-    setParkingEditorOpen(false);
-    setSignEditorOpen(false);
-    if (columnEditorOpen) setColumnEditorOpen(false);
+    closeOtherEditors(facadeMaterialPanel);
   }
   syncFacadeMaterialPanel();
 }
@@ -1346,16 +1393,39 @@ function setSelectedFacadeMaterial(materialId) {
 }
 
 function bindControls() {
+  const topbar = document.querySelector(".topbar");
+  const layoutEditPanels = () => {
+    const app = document.querySelector("#app");
+    const top = topbar.getBoundingClientRect().bottom + 8;
+    app.style.setProperty("--toolbar-top", `${top}px`);
+    const editorTop = advancedToolbar.hidden ? top : advancedToolbar.getBoundingClientRect().bottom + 8;
+    app.style.setProperty("--editor-top", `${editorTop}px`);
+  };
+  const panelResize = new ResizeObserver(layoutEditPanels);
+  panelResize.observe(topbar);
+  panelResize.observe(advancedToolbar);
   toggleMaintenanceButton?.addEventListener("click", () => setMaintenanceMode(!maintenanceMode));
+  toggleAdvancedPanelButton?.addEventListener("click", () => setAdvancedPanelOpen(!advancedPanelOpen));
+  toggleExteriorViewButton?.addEventListener("click", () => setPresentationExteriorView(!presentationExteriorView));
   toggleCeilingEditorButton?.addEventListener("click", () => setCeilingEditorOpen(!ceilingEditorOpen));
+  presentationSchemeButtons.forEach((button) => button.addEventListener("click", () => {
+    ceilingSchemeInput.value = button.dataset.presentationScheme;
+    selectedCeilingPointId = "";
+    syncPresentationControls();
+    if (ceilingEditorOpen) syncCeilingEditor();
+    else rebuildCeilingPreview();
+  }));
+  presentationRoomInput?.addEventListener("change", () => setPresentationRoom(presentationRoomInput.value));
+  presentationInteriorButton?.addEventListener("click", () => setPresentationView("interior"));
+  presentationPlanButton?.addEventListener("click", () => setPresentationView("plan"));
   document.querySelector("#closeCeilingEditor")?.addEventListener("click", () => setCeilingEditorOpen(false));
   document.querySelector("#collapseCeilingEditor")?.addEventListener("click", (event) => {
     const collapsed=ceilingEditor.classList.toggle("is-collapsed");
     event.currentTarget.setAttribute("aria-expanded",String(!collapsed));
     event.currentTarget.setAttribute("title",collapsed?"展開試排面板":"收合試排面板");
   });
-  ceilingSchemeInput?.addEventListener("change", () => { selectedCeilingPointId = ""; syncCeilingEditor(); });
-  ceilingRoomInput?.addEventListener("change", () => { selectedCeilingPointId = ""; syncCeilingEditor(); });
+  ceilingSchemeInput?.addEventListener("change", () => { selectedCeilingPointId = ""; syncPresentationControls(); syncCeilingEditor(); });
+  ceilingRoomInput?.addEventListener("change", () => { selectedCeilingPointId = ""; if (presentationRoomInput && presentationRoomInput.value !== "overview") presentationRoomInput.value = ceilingRoomInput.value; syncPresentationControls(); syncCeilingEditor(); });
   ceilingPointInput?.addEventListener("change", () => { selectedCeilingPointId=ceilingPointInput.value; syncCeilingEditor(); });
   ceilingCircuitInput?.addEventListener("change", () => { const point=getSelectedCeilingDesign()?.points.find((item)=>item.id===selectedCeilingPointId); if(point?.kind==="lamp"){beginHistoryAction("調整照明分路");point.circuit=ceilingCircuitInput.value;commitHistoryAction();rebuildCeilingPreview();} });
   [ceilingHeightInput,coolingCapacityInput,lampWattageInput,lampCountInput,ceilingPointXInput,ceilingPointZInput].forEach((input)=>{
@@ -1363,8 +1433,8 @@ function bindControls() {
     ["pointerdown","focus"].forEach((eventName)=>input?.addEventListener(eventName,()=>beginHistoryAction("調整天花設備")));
     ["change","blur"].forEach((eventName)=>input?.addEventListener(eventName,()=>{ commitHistoryAction(); syncCeilingEditor(); }));
   });
-  document.querySelector("#resetView").addEventListener("click", () => setCameraPreset("default"));
-  document.querySelector("#topView").addEventListener("click", () => setCameraPreset("top"));
+  document.querySelector("#resetView").addEventListener("click", () => setCameraPreset(presentationMode && !presentationExteriorView ? "presentation" : "default"));
+  document.querySelector("#topView").addEventListener("click", () => isWalking() ? setPresentationView("plan") : setCameraPreset("top"));
   toggleWallHeightButton?.addEventListener("click", () => setWallHeightPanelOpen(!wallHeightPanelOpen));
   togglePlanStorageButton?.addEventListener("click", () => setPlanStoragePanelOpen(!planStoragePanelOpen));
   closePlanStorageButton?.addEventListener("click", () => setPlanStoragePanelOpen(false));
@@ -1380,6 +1450,8 @@ function bindControls() {
   toggleCadViewButton?.addEventListener("click", () => {
     cadMode = !cadMode;
     applyCadMode();
+    syncPresentationControls();
+    rebuildCeilingPreview();
   });
   toggleRoofButton?.addEventListener("click", () => {
     roofVisible = !roofVisible;
@@ -1623,6 +1695,7 @@ function bindControls() {
       input.blur();
     });
   });
+  bindWalkControls();
   canvas.addEventListener("pointerdown", startObjectInteraction);
   canvas.addEventListener("pointermove", dragSelectedObject);
   canvas.addEventListener("pointerup", endObjectDrag);
@@ -1633,6 +1706,104 @@ function bindControls() {
   controls.addEventListener("change", () => requestRender());
   cadControls.addEventListener("change", () => requestRender());
   window.addEventListener("resize", resize);
+}
+
+function isWalking() {
+  return presentationView === "interior" && !presentationExteriorView && !maintenanceMode && !cadMode;
+}
+
+function clearWalkInput() {
+  walkKeys.clear();
+  walkPointers.clear();
+  walkLook = null;
+  walkFrameTime = 0;
+}
+
+function bindWalkControls() {
+  window.addEventListener("keydown", (event) => {
+    const key = walkKeyAliases[event.code] ?? event.code;
+    if (!isWalking() || !["KeyW", "KeyA", "KeyS", "KeyD"].includes(key) || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (event.target.closest?.("input, select, textarea, [contenteditable]")) return;
+    event.preventDefault();
+    if (!event.repeat) {
+      walkKeys.add(event.code);
+      moveWalkCamera(Number(key === "KeyD") - Number(key === "KeyA"), Number(key === "KeyW") - Number(key === "KeyS"), 0.035);
+      requestRender();
+    }
+  });
+  window.addEventListener("keyup", (event) => walkKeys.delete(event.code));
+  window.addEventListener("blur", clearWalkInput);
+  document.addEventListener("visibilitychange", clearWalkInput);
+
+  for (const button of walkButtons) {
+    button.addEventListener("pointerdown", (event) => {
+      if (!isWalking() || event.button !== 0) return;
+      button.setPointerCapture(event.pointerId);
+      walkPointers.set(event.pointerId, button.dataset.walkKey);
+      requestRender();
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      button.addEventListener(type, (event) => walkPointers.delete(event.pointerId));
+    }
+    button.addEventListener("click", (event) => {
+      if (!isWalking() || event.detail !== 0) return;
+      const key = button.dataset.walkKey;
+      moveWalkCamera(Number(key === "KeyD") - Number(key === "KeyA"), Number(key === "KeyW") - Number(key === "KeyS"), 0.3);
+      requestRender();
+    });
+  }
+
+  canvas.addEventListener("pointerdown", (event) => {
+    if (!isWalking() || walkLook || event.button !== 0) return;
+    walkLook = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (!isWalking() || walkLook?.id !== event.pointerId) return;
+    const dx = event.clientX - walkLook.x;
+    const dy = event.clientY - walkLook.y;
+    camera.rotation.y -= dx * 0.005;
+    camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x - dy * 0.005, -1.48, 1.48);
+    walkLook.x = event.clientX;
+    walkLook.y = event.clientY;
+    requestRender();
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    canvas.addEventListener(type, (event) => {
+      if (walkLook?.id === event.pointerId) walkLook = null;
+    });
+  }
+}
+
+function canWalkTo(x, z, eyeY) {
+  const { building } = CONSTRUCTION_PLAN;
+  const plan = toPlan(x, z);
+  if (plan.x < building.x0 + 15 || plan.x > building.x1 - 15 || plan.z < building.z0 + 15 || plan.z > building.z1 - 15) return false;
+  return !wallGroup.children.some((mesh) => {
+    if (!mesh.userData.walkBarrier) return false;
+    const { width, height, depth } = mesh.geometry.parameters;
+    if (Math.abs(eyeY - mesh.position.y) >= height / 2 + 0.12) return false;
+    const dx = x - mesh.position.x;
+    const dz = z - mesh.position.z;
+    const angle = mesh.rotation.y;
+    const localX = dx * Math.cos(angle) - dz * Math.sin(angle);
+    const localZ = dx * Math.sin(angle) + dz * Math.cos(angle);
+    return Math.abs(localX) < width / 2 + 0.15 && Math.abs(localZ) < depth / 2 + 0.15;
+  });
+}
+
+function moveWalkCamera(right, forward, distance) {
+  if (!right && !forward) return;
+  const steps = Math.max(1, Math.ceil(distance / 0.1));
+  const step = distance / (steps * Math.hypot(right, forward));
+  const yaw = camera.rotation.y;
+  const dx = (right * Math.cos(yaw) - forward * Math.sin(yaw)) * step;
+  const dz = (-right * Math.sin(yaw) - forward * Math.cos(yaw)) * step;
+  const position = camera.position;
+  for (let i = 0; i < steps; i += 1) {
+    if (canWalkTo(position.x + dx, position.z, position.y)) position.x += dx;
+    if (canWalkTo(position.x, position.z + dz, position.y)) position.z += dz;
+  }
 }
 
 function setupLights() {
@@ -1680,7 +1851,7 @@ function setupLights() {
 }
 
 function syncInteriorLightingVisibility() {
-  interiorLightGroup.visible = roofVisible && !cadMode;
+  interiorLightGroup.visible = !cadMode && (roofVisible || presentationMode);
   requestRender(true);
 }
 
@@ -1718,7 +1889,6 @@ function addBaseFloor() {
 
   planMesh = null;
 
-  addSubtleFloorPlanks(raised ?? { x0: bounds.x0, z0: bounds.z0, x1: bounds.x1, z1: bounds.z1 });
 }
 
 function addConstructionSite() {
@@ -1768,7 +1938,9 @@ function addPlatform(area, material, group) {
   const width = Math.max(Math.abs(b.x - a.x), 0.01);
   const depth = Math.max(Math.abs(b.z - a.z), 0.01);
   const height = Math.max((area.heightCm ?? 0) / 100, 0.03);
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
+  const geometry = new THREE.BoxGeometry(width, height, depth);
+  if (material === materials.floor) scaleSurfaceUV(geometry, 1.25);
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set((a.x + b.x) / 2, height / 2, (a.z + b.z) / 2);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -1789,24 +1961,6 @@ function addPlatformEdges(area) {
     { x0: x1 - 6, x1: x1 + 6, z0, z1, heightCm: 60 },
   ];
   strips.forEach((strip) => addPlatform(strip, edgeMat, floorGroup));
-}
-
-function addSubtleFloorPlanks(area) {
-  const group = new THREE.Group();
-  const lineMat = new THREE.LineBasicMaterial({ color: 0xbda985, transparent: true, opacity: 0.28 });
-  const a = toWorld(area.x0, area.z0);
-  const b = toWorld(area.x1, area.z1);
-  const width = Math.abs(b.x - a.x);
-  const depth = Math.abs(b.z - a.z);
-  const cx = (a.x + b.x) / 2;
-  const cz = (a.z + b.z) / 2;
-  const points = [];
-  for (let x = -width / 2; x <= width / 2; x += 0.85) {
-    points.push(new THREE.Vector3(cx + x, officeElevation + 0.024, cz - depth / 2), new THREE.Vector3(cx + x, officeElevation + 0.024, cz + depth / 2));
-  }
-  const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), lineMat);
-  group.add(lines);
-  floorGroup.add(group);
 }
 
 function rebuildWalls() {
@@ -1877,6 +2031,7 @@ function rebuildWalls() {
   updateStatus();
   if (columnEditorOpen) syncColumnEditor();
   if (signEditorOpen) syncSignEditor();
+  applyPresentationLayers();
   requestRender(true);
 }
 
@@ -1896,7 +2051,7 @@ function rebuildRoofPreview() {
   mesh.receiveShadow = true;
   roofGroup.add(mesh);
   rebuildRoofSigns();
-  roofGroup.visible = roofVisible && !cadMode;
+  roofGroup.visible = roofVisible && !cadMode && !presentationMode;
   syncInteriorLightingVisibility();
   if (roofVisible && !cadMode) {
     registerEditableObject(
@@ -2287,26 +2442,103 @@ function createDefaultParkingLayouts() {
 
 // shortcut: room bounds follow the current furniture layout, refine after confirming measured partition locations.
 const CEILING_ZONES = {
-  lobby: { label: "入口／櫃檯", area: 29, bounds: [2200, 700, 2755, 1220], cooling: 4.8, lamps: 4 },
+  lobby: { label: "入口／櫃檯／行銷", area: 29, bounds: [2200, 760, 2755, 1220], cooling: 4.8, lamps: 4 },
   meeting: { label: "20 人會議室", area: 56, bounds: [2000, 0, 2755, 740], cooling: 9.4, lamps: 8 },
   business: { label: "業務辦公區", area: 45, bounds: [1400, 1050, 2200, 1610], cooling: 7.5, lamps: 8 },
   accounting: { label: "會計區", area: 28, bounds: [900, 1050, 1400, 1610], cooling: 4.7, lamps: 5 },
+  gm: { label: "總經理室", area: 22, bounds: [0, 1050, 500, 1630], cooling: 0, lamps: 4 },
+  deputy: { label: "協理室", area: 18, bounds: [500, 1050, 900, 1630], cooling: 0, lamps: 4 },
+  maintenance: { label: "維修部", area: 18, bounds: [593, 0, 1145, 330], cooling: 0, lamps: 3 },
+  maintenanceStore: { label: "維修部儲藏室", area: 17, bounds: [0, 0, 593, 330], cooling: 0, lamps: 2 },
+  warehouse: { label: "倉庫區", area: 32, bounds: [1145, 0, 2230, 450], cooling: 0, lamps: 3 },
+  showroom: { label: "產品展示／介紹室", area: 28, bounds: [1145, 450, 1690, 1000], cooling: 0, lamps: 3, spots: 4 },
+  toiletNorth: { label: "北側廁所", area: 5, bounds: [0, 450, 560, 720], cooling: 0, lamps: 1 },
+  toiletSouth: { label: "南側廁所", area: 5, bounds: [0, 720, 560, 1000], cooling: 0, lamps: 1 },
+  accountArchive: { label: "會計檔案室", area: 14, bounds: [560, 610, 1145, 1000], cooling: 0, lamps: 2 },
+  pantry: { label: "茶水間", area: 9, bounds: [2230, 560, 2755, 780], cooling: 0, lamps: 2 },
+  utility: { label: "通訊／總電源區（位置估算）", area: 4, bounds: [560, 1000, 900, 1050], cooling: 0, lamps: 1 },
+  hall: { label: "中央走道／接待區", area: 25, bounds: [1690, 740, 2230, 1220], cooling: 0, lamps: 4 },
 };
+
+const MAX_CEILING_HEIGHT = 5.5;
+const ISLAND_HEIGHT = 4;
+const OPEN_OUTLET_HEIGHT = 4.35;
+// The entrance is recessed at X 2210 / Z 1219. The six edges follow the exterior wall centerlines.
+const CEILING_OUTLINE = [[7, 0], [2748, 0], [2748, 1219], [2210, 1219], [2210, 1623], [7, 1623]];
+// shortcut: rail spans follow the modeled frame grid. Confirm actual steel, fixings and loads before specifying these islands.
+const CEILING_ISLANDS = {
+  meeting: { bounds: [2110, 115, 2600, 590], frameZ: [35, 580] },
+  business: { bounds: [1450, 1200, 2080, 1510], frameZ: [1190, 1580] },
+  accounting: { bounds: [880, 1195, 1180, 1510], frameZ: [1190, 1580] },
+};
+
+const LIGHT_LAYOUT = {
+  lobby: [[2315, 870], [2460, 870], [2600, 870], [2480, 1080]],
+  meeting: [[2175, 255], [2350, 255], [2525, 255], [2175, 445], [2350, 445], [2525, 445]],
+  business: [[1500, 1275], [1750, 1275], [2015, 1275], [1500, 1450], [1750, 1450], [2015, 1450]],
+  accounting: [[940, 1275], [1130, 1275], [940, 1450], [1130, 1450]],
+  gm: [[175, 1390], [335, 1465], [290, 1190]],
+  deputy: [[570, 1390], [715, 1465], [690, 1200]],
+  maintenance: [[665, 145], [850, 145], [1000, 230]],
+  maintenanceStore: [[165, 185], [405, 185]],
+  warehouse: [[1250, 175], [1500, 175], [1760, 175], [1500, 330]],
+  showroom: [[1260, 595], [1450, 595], [1450, 795]],
+  toiletNorth: [[110, 675], [300, 620]],
+  toiletSouth: [[115, 855], [290, 850]],
+  accountArchive: [[730, 755], [955, 755]],
+  pantry: [[2275, 650], [2500, 650]],
+  utility: [[735, 1025]],
+  hall: [[1740, 965], [1875, 965], [2010, 965], [2140, 965]],
+};
+
+// Each entry lists supply outlets followed by its return. The ducts are indicative routing, not sized.
+const AIR_LAYOUT = {
+  lobby: { supply: [[2330, 1115], [2630, 1050]], return: [2500, 785] },
+  meeting: { supply: [[2300, 175], [2490, 510]], return: [2250, 550] },
+  business: { supply: [[1560, 1390], [1970, 1385]], return: [1745, 1225] },
+  accounting: { supply: [[965, 1380], [1110, 1400]], return: [1040, 1220] },
+  gm: { supply: [[325, 1245]], return: [130, 1490] },
+  deputy: { supply: [[725, 1255]], return: [550, 1505] },
+  maintenance: { supply: [[985, 110]], return: [660, 245] },
+  maintenanceStore: { supply: [[390, 105]], return: [155, 250] },
+  warehouse: { supply: [[1320, 100], [1750, 270]], return: [1495, 395] },
+  showroom: { supply: [[1550, 730]], return: [1270, 840] },
+  toiletNorth: { exhaust: [128, 642] },
+  toiletSouth: { exhaust: [125, 827] },
+  accountArchive: { supply: [[940, 670]], return: [735, 840] },
+  pantry: { exhaust: [2340, 674] },
+  hall: { supply: [[1775, 1095], [2125, 1095]], return: [1935, 805] },
+};
+
+const POINT_LABELS = { lamp: "燈具", supply: "送風口", return: "回風口", exhaust: "排風口", service: "檢修口", spot: "投射燈" };
+
+function populateCeilingRoomOptions() {
+  ceilingRoomInput.replaceChildren(...Object.entries(CEILING_ZONES).map(([id, zone]) => new Option(`${zone.label}｜約 ${zone.area} m²`, id)));
+  if (!CEILING_ZONES[ceilingRoomInput.value]) ceilingRoomInput.value = "lobby";
+}
 
 function createDefaultCeilingDesigns() {
   return Object.fromEntries(["mixed", "flat", "open"].map((scheme) => [scheme, Object.fromEntries(Object.entries(CEILING_ZONES).map(([room, zone]) => {
-    const [x0, z0, x1, z1] = zone.bounds;
-    const mode = scheme === "flat" ? "flat" : scheme === "open" ? "open" : room === "meeting" ? "flat" : room === "business" || room === "accounting" ? "strip" : "open";
-    const count = zone.lamps;
-    const points = Array.from({ length: count }, (_, i) => ({
-      id: `${room}-lamp-${i + 1}`, kind: "lamp", x: Math.round(x0 + (x1 - x0) * (0.22 + 0.56 * ((i % 2) / 1))),
-      z: Math.round(z0 + (z1 - z0) * (0.18 + 0.64 * (Math.floor(i / 2) + 0.5) / Math.ceil(count / 2))),
-      circuit: room === "meeting" && i < 4 ? "projection" : i % 2 ? "inner" : "window",
+    const island = scheme === "mixed" && CEILING_ISLANDS[room];
+    const mode = scheme === "flat" ? "flat" : island ? "strip" : "open";
+    const points = LIGHT_LAYOUT[room].map(([x, z], i) => ({
+      id: `${room}-lamp-${i + 1}`, kind: "lamp", x, z,
+      circuit: room === "meeting" && x < 2200 ? "projection" : room === "hall" ? "aisle" : i % 2 ? "inner" : "window",
     }));
-    [0.32, 0.68].forEach((fraction, i) => points.push({ id: `${room}-supply-${i + 1}`, kind: "supply", x: Math.round(x0 + (x1 - x0) * 0.82), z: Math.round(z0 + (z1 - z0) * fraction) }));
-    points.push({ id: `${room}-return`, kind: "return", x: Math.round(x0 + (x1 - x0) * 0.18), z: Math.round(z0 + (z1 - z0) * 0.5) });
-    points.push({ id: `${room}-service`, kind: "service", x: Math.round(x0 + (x1 - x0) * 0.12), z: Math.round(z0 + (z1 - z0) * 0.12) });
-    return [room, { mode, heightM: mode === "open" ? 3.2 : mode === "strip" ? 2.85 : 3.1, coolingKW: zone.cooling, lampW: 35, points }];
+    for (let i = 0; i < (zone.spots ?? 0); i += 1) points.push({ id: `${room}-spot-${i + 1}`, kind: "spot", x: 1590, z: 535 + i * 115 });
+    const air = AIR_LAYOUT[room];
+    air?.supply?.forEach(([x, z], i) => points.push({ id: `${room}-supply-${i + 1}`, kind: "supply", x, z }));
+    for (const kind of ["return", "exhaust"]) {
+      if (!air?.[kind]) continue;
+      const [x, z] = air[kind];
+      points.push({ id: `${room}-${kind}`, kind, x, z });
+    }
+    if (air?.supply?.length && (island || scheme === "flat")) {
+      const [x0, z0, x1, z1] = island ? island.bounds : zone.bounds;
+      points.push({ id: `${room}-service`, kind: "service", x: Math.round(THREE.MathUtils.lerp(x0, x1, 0.34)), z: Math.round(THREE.MathUtils.lerp(z0, z1, 0.81)) });
+    }
+    const heightM = scheme === "flat" ? MAX_CEILING_HEIGHT : island ? ISLAND_HEIGHT : OPEN_OUTLET_HEIGHT;
+    return [room, { mode, heightM, coolingKW: zone.cooling, lampW: 35, points }];
   }))]));
 }
 
@@ -2318,17 +2550,16 @@ function normalizeCeilingDesigns(value) {
     for (const [room, zone] of Object.entries(CEILING_ZONES)) {
       const source = value?.[scheme]?.[room] ?? defaults[scheme][room];
       const points = Array.isArray(source?.points) ? source.points.slice(0, 80).flatMap((point, index) => {
-        if (!["lamp", "supply", "return", "service"].includes(point?.kind)) return [];
+        if (!Object.hasOwn(POINT_LABELS, point?.kind)) return [];
         const x = Number(point.x), z = Number(point.z);
         if (!Number.isFinite(x) || !Number.isFinite(z)) return [];
         const circuit = ["window", "inner", "projection", "aisle"].includes(point.circuit) ? point.circuit : (index % 2 ? "inner" : "window");
         return [{ id: String(point.id ?? `${room}-${index}`).slice(0, 80), kind: point.kind, x: Math.round(Math.max(-1000, Math.min(5000, x))), z: Math.round(Math.max(-1000, Math.min(3500, z))), ...(point.kind === "lamp" ? { circuit } : {}) }];
       }) : defaults[scheme][room].points;
-      const mode = ["flat", "strip", "open"].includes(source?.mode) ? source.mode : defaults[scheme][room].mode;
       const heightM = Number(source?.heightM), coolingKW = Number(source?.coolingKW), lampW = Number(source?.lampW);
       schemes[scheme][room] = {
-        mode,
-        heightM: Number.isFinite(heightM) ? Math.max(2.4, Math.min(5.5, heightM)) : defaults[scheme][room].heightM,
+        mode: defaults[scheme][room].mode,
+        heightM: Number.isFinite(heightM) ? Math.max(2.4, Math.min(MAX_CEILING_HEIGHT, heightM)) : defaults[scheme][room].heightM,
         coolingKW: Number.isFinite(coolingKW) ? Math.max(0, Math.min(100, coolingKW)) : zone.cooling,
         lampW: Number.isFinite(lampW) ? Math.max(1, Math.min(500, lampW)) : 35,
         points,
@@ -2731,12 +2962,7 @@ function setParkingEditorOpen(open) {
   toggleParkingEditorButton?.classList.toggle("is-active", open);
   toggleParkingEditorButton?.setAttribute("aria-expanded", String(open));
   if (open) {
-    setWallHeightPanelOpen(false);
-    setPlanStoragePanelOpen(false);
-    setCanopyEditorOpen(false);
-    setSignEditorOpen(false);
-    setFacadeMaterialPanelOpen(false);
-    if (columnEditorOpen) setColumnEditorOpen(false);
+    closeOtherEditors(parkingEditor);
     if (!selectedParkingId || !editableParking.some((item) => item.id === selectedParkingId)) {
       selectedParkingId = editableParking[0]?.id ?? null;
     }
@@ -2745,19 +2971,104 @@ function setParkingEditorOpen(open) {
 }
 
 function setMaintenanceMode(enabled) {
+  const previousPresentationView = presentationExteriorView;
   maintenanceMode = Boolean(enabled);
+  presentationExteriorView = maintenanceMode;
   document.querySelector("#app")?.classList.toggle("maintenance-mode", maintenanceMode);
   toggleMaintenanceButton?.classList.toggle("is-active", maintenanceMode);
   toggleMaintenanceButton?.setAttribute("aria-pressed", String(maintenanceMode));
   toggleMaintenanceButton?.setAttribute("title", maintenanceMode ? "關閉維護模式" : "開啟維護模式");
   toggleMaintenanceButton?.setAttribute("aria-label", maintenanceMode ? "關閉維護模式" : "開啟維護模式");
   if (!maintenanceMode) {
-    setColumnEditorOpen(false); setCanopyEditorOpen(false); setParkingEditorOpen(false);
-    setSignEditorOpen(false); setFacadeMaterialPanelOpen(false); setWallHeightPanelOpen(false);
+    closeOtherEditors(planStoragePanel);
+  } else if (ceilingEditorOpen) setCeilingEditorOpen(false);
+  applyPresentationLayers();
+  syncPresentationControls();
+  if (previousPresentationView !== presentationExteriorView) setCameraPreset(presentationExteriorView ? "default" : "presentation");
+  rebuildCeilingPreview();
+}
+
+function setAdvancedPanelOpen(open) {
+  advancedPanelOpen = Boolean(open);
+  if (!advancedPanelOpen) closeOtherEditors();
+  if (advancedToolbar) advancedToolbar.hidden = !advancedPanelOpen;
+  toggleAdvancedPanelButton?.setAttribute("aria-expanded", String(advancedPanelOpen));
+  toggleAdvancedPanelButton?.classList.toggle("is-active", advancedPanelOpen);
+  toggleAdvancedPanelButton?.setAttribute("aria-label", advancedPanelOpen ? "關閉進階編輯" : "開啟進階編輯");
+  toggleAdvancedPanelButton?.setAttribute("title", advancedPanelOpen ? "關閉進階編輯" : "開啟進階編輯");
+}
+
+function syncPresentationControls() {
+  const scheme = ceilingSchemeInput?.value ?? "mixed";
+  const schemeCopy = {
+    mixed: "會議室、業務區、會計區吊掛平頂，板底預設 4 公尺。支管接到板下風口，挑高區保留外露風管。",
+    flat: "連續平頂預設 5.5 公尺，風管藏在板上。俯看可看到送風、回風和排風路線。",
+    open: "挑高屋架下沿走道布置送風與回風幹管，分支通往各區。線型吊燈降到桌面上方。",
+  };
+  presentationSchemeButtons.forEach((button) => {
+    const active = button.dataset.presentationScheme === scheme;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  if (presentationHint) presentationHint.textContent = schemeCopy[scheme] ?? schemeCopy.mixed;
+  const walking = isWalking();
+  const plan = presentationView === "plan" && !presentationExteriorView && !cadMode;
+  document.querySelector("#app").classList.toggle("is-walking", walking);
+  walkPanel.hidden = !walking;
+  presentationInteriorButton?.classList.toggle("is-active", walking);
+  presentationInteriorButton?.setAttribute("aria-pressed", String(walking));
+  presentationPlanButton?.classList.toggle("is-active", plan);
+  presentationPlanButton?.setAttribute("aria-pressed", String(plan));
+  presentationInteriorButton.disabled = cadMode || maintenanceMode || ceilingEditorOpen;
+  presentationPlanButton.disabled = cadMode || maintenanceMode;
+  toggleExteriorViewButton?.setAttribute("aria-label", presentationExteriorView ? "回到室內試排" : "切回建築外觀");
+  toggleExteriorViewButton?.setAttribute("title", presentationExteriorView ? "回到室內試排" : "切回建築外觀");
+  const outsideLabel = toggleExteriorViewButton?.querySelector("span");
+  if (outsideLabel) outsideLabel.textContent = presentationExteriorView ? "回室內" : "看外觀";
+}
+
+function setPresentationRoom(room, focus = true) {
+  if (room !== "overview" && !CEILING_ZONES[room]) return;
+  presentationRoom = room;
+  if (presentationRoomInput) presentationRoomInput.value = room;
+  if (room !== "overview" && ceilingRoomInput) ceilingRoomInput.value = room;
+  selectedCeilingPointId = "";
+  syncPresentationControls();
+  applyPresentationLayers();
+  if (ceilingEditorOpen) syncCeilingEditor();
+  else rebuildCeilingPreview();
+  if (focus && !presentationExteriorView) {
+    setCameraPreset("presentation");
+    if (isWalking()) canvas.focus({ preventScroll: true });
   }
 }
 
+function setPresentationView(view) {
+  if (view === presentationView && !presentationExteriorView) return;
+  presentationView = view === "plan" ? "plan" : "interior";
+  setPresentationExteriorView(false);
+  if (isWalking()) canvas.focus({ preventScroll: true });
+}
+
+function setPresentationExteriorView(outside) {
+  presentationExteriorView = Boolean(outside);
+  applyPresentationLayers();
+  syncPresentationControls();
+  setCameraPreset(presentationExteriorView ? "default" : "presentation");
+  rebuildCeilingPreview();
+}
+
+function applyPresentationLayers() {
+  const showingInterior = presentationMode && !presentationExteriorView && !maintenanceMode && !cadMode;
+  roofGroup.visible = showingInterior ? false : roofVisible && !cadMode;
+  canopyGroup.visible = !showingInterior && !cadMode;
+  parkingGroup.visible = !showingInterior && parkingVisible && !cadMode;
+  ceilingGroup.visible = showingInterior || ceilingEditorOpen;
+  interiorLightGroup.visible = !cadMode && (showingInterior || roofVisible);
+}
+
 function setCeilingEditorOpen(open) {
+  if (open && maintenanceMode) setMaintenanceMode(false);
   ceilingEditorOpen = Boolean(open);
   if (ceilingEditor) ceilingEditor.hidden = !ceilingEditorOpen;
   toggleCeilingEditorButton?.classList.toggle("is-active", ceilingEditorOpen);
@@ -2765,15 +3076,16 @@ function setCeilingEditorOpen(open) {
   if (ceilingEditorOpen) {
     ceilingEditor.classList.remove("is-collapsed");
     document.querySelector("#collapseCeilingEditor")?.setAttribute("aria-expanded","true");
-    setPlanStoragePanelOpen(false);
-    if (maintenanceMode) setMaintenanceMode(false);
-  }
-  ceilingGroup.visible = ceilingEditorOpen;
-  materials.roof.transparent = ceilingEditorOpen;
-  materials.roof.opacity = ceilingEditorOpen ? 0.16 : 1;
-  materials.roof.depthWrite = !ceilingEditorOpen;
+    closeOtherEditors(ceilingEditor);
+    if (isWalking()) setPresentationView("plan");
+  } else selectedCeilingPointId = "";
+  materials.roof.transparent = false;
+  materials.roof.opacity = 1;
+  materials.roof.depthWrite = true;
   materials.roof.needsUpdate = true;
   if (ceilingEditorOpen) syncCeilingEditor();
+  syncPresentationControls();
+  applyPresentationLayers();
   rebuildCeilingPreview();
 }
 
@@ -2785,41 +3097,48 @@ function syncCeilingEditor() {
   if (!ceilingEditorOpen) return;
   const design = getSelectedCeilingDesign();
   if (!design) return;
-  ceilingHeightInput.value = design.heightM.toFixed(2);
+  const flat = ceilingSchemeInput.value === "flat";
+  ceilingHeightInput.value = (flat ? ceilingDesigns.flat.lobby.heightM : design.heightM).toFixed(2);
   coolingCapacityInput.value = String(design.coolingKW);
   lampWattageInput.value = String(design.lampW);
   const lamps = design.points.filter((point) => point.kind === "lamp");
   lampCountInput.value = String(lamps.length);
   lampTotalOutput.textContent = `${Math.round(lamps.length * design.lampW)} W`;
-  ceilingHeightLabel.textContent = design.mode === "flat" ? "平頂高度 m" : "燈具／風口標高 m";
+  ceilingHeightLabel.textContent = flat ? "全區平頂高度 m" : design.mode === "strip" ? "吊掛板高度 m" : "風口標高 m";
   const selected = design.points.find((point) => point.id === selectedCeilingPointId) ?? design.points[0];
   selectedCeilingPointId = selected?.id ?? "";
   ceilingPointInput.replaceChildren(new Option("選擇設備點", ""));
-  design.points.forEach((point) => ceilingPointInput.add(new Option(`${{lamp:"燈具", supply:"送風口", return:"回風口", service:"檢修口"}[point.kind]} ${point.id.split("-").at(-1)}`, point.id)));
+  design.points.forEach((point) => ceilingPointInput.add(new Option(`${POINT_LABELS[point.kind]} ${point.id.split("-").at(-1)}`, point.id)));
   ceilingPointInput.value = selectedCeilingPointId;
   ceilingPointXInput.value = selected?.x ?? "";
   ceilingPointZInput.value = selected?.z ?? "";
   ceilingCircuitInput.value = selected?.kind === "lamp" ? selected.circuit ?? "inner" : "inner";
   ceilingCircuitInput.disabled = selected?.kind !== "lamp";
   const zone = CEILING_ZONES[ceilingRoomInput.value];
-  ceilingNote.textContent = `${zone.label}約 ${zone.area} m²｜冷房能力為討論估算；未核對梁底、滿席外氣、日曬、隔熱、消防及照度。`;
+  ceilingNote.textContent = `${zone.label}約 ${zone.area} m²｜淺灰送風、藍灰回風、棕灰獨立排風。管徑、風量、外氣與吊點待確認。`;
   rebuildCeilingPreview();
 }
 
-function updateCeilingDesignFromFields() {
+function updateCeilingDesignFromFields(event) {
   const design = getSelectedCeilingDesign();
   if (!design) return;
-  design.heightM = Math.max(2.4, Math.min(5.5, Number(ceilingHeightInput.value) || 2.4));
+  if (event.target === ceilingHeightInput && ceilingHeightInput.value !== "") {
+    const height = THREE.MathUtils.clamp(Number(ceilingHeightInput.value), 2.4, MAX_CEILING_HEIGHT);
+    if (ceilingSchemeInput.value === "flat") {
+      Object.values(ceilingDesigns.flat).forEach((room) => { room.heightM = height; });
+    } else design.heightM = height;
+  }
   design.coolingKW = Math.max(0, Math.min(100, Number(coolingCapacityInput.value) || 0));
   design.lampW = Math.max(1, Math.min(500, Number(lampWattageInput.value) || 1));
-  const zone = CEILING_ZONES[ceilingRoomInput.value];
+  const room = ceilingRoomInput.value;
+  const zone = CEILING_ZONES[room];
   const count = Math.max(0, Math.min(100, Math.round(Number(lampCountInput.value) || 0)));
   const lamps = design.points.filter((point) => point.kind === "lamp");
   if (count < lamps.length) {
     const remove = new Set(lamps.slice(count).map((point) => point.id));
     design.points = design.points.filter((point) => !remove.has(point.id));
   } else {
-    const [x0,z0,x1,z1] = zone.bounds;
+    const [x0,z0,x1,z1] = (ceilingSchemeInput.value === "mixed" && CEILING_ISLANDS[room]?.bounds) || zone.bounds;
     for (let i=lamps.length;i<count;i++) design.points.push({ id:`${ceilingRoomInput.value}-lamp-${i+1}`, kind:"lamp", x:Math.round(x0+(x1-x0)*(0.22+0.56*(i%2))), z:Math.round(z0+(z1-z0)*(0.2+0.6*((Math.floor(i/2)+0.5)/Math.ceil(count/2)))) });
   }
   const point = design.points.find((item) => item.id === selectedCeilingPointId);
@@ -2830,57 +3149,231 @@ function updateCeilingDesignFromFields() {
   }
   const updatedLamps = design.points.filter((point) => point.kind === "lamp");
   lampTotalOutput.textContent = `${Math.round(updatedLamps.length * design.lampW)} W`;
-  ceilingHeightLabel.textContent = design.mode === "flat" ? "平頂高度 m" : "燈具／風口標高 m";
   rebuildCeilingPreview();
+}
+
+function addFullCeiling(y, material) {
+  const outline = new THREE.Shape();
+  for (const [index, [x, z]] of CEILING_OUTLINE.entries()) {
+    const point = toWorld(x, z);
+    if (index === 0) outline.moveTo(point.x, point.z);
+    else outline.lineTo(point.x, point.z);
+  }
+  outline.closePath();
+  const geometry = new THREE.ExtrudeGeometry(outline, { depth: 0.08, bevelEnabled: false });
+  const panel = new THREE.Mesh(geometry, material);
+  panel.name = "continuous-ceiling";
+  panel.rotation.x = Math.PI / 2;
+  panel.position.y = y + 0.08;
+  ceilingGroup.add(panel);
+}
+
+function addCeilingIsland(island, y, roofHeightAt, material) {
+  const [x0, z0, x1, z1] = island.bounds;
+  const [frameStart, frameEnd] = island.frameZ;
+  const center = toWorld((x0 + x1) / 2, (z0 + z1) / 2);
+  const panel = addCeilingBox((x1 - x0) / 100, 0.10, (z1 - z0) / 100, material, center.x, y + 0.05, center.z);
+  panel.name = "suspended-ceiling";
+  for (const ratio of [0.2, 0.8]) {
+    const x = THREE.MathUtils.lerp(x0, x1, ratio);
+    const railY = roofHeightAt(x) - 0.115;
+    const railCenter = toWorld(x, (frameStart + frameEnd) / 2);
+    addCeilingBox(0.09, 0.12, (frameEnd - frameStart) / 100 + 0.12, ceilingMaterials.service, railCenter.x, railY, railCenter.z).name = "ceiling-support-rail";
+    for (const along of [0.25, 0.75]) {
+      const support = toWorld(x, THREE.MathUtils.lerp(z0, z1, along));
+      const bottom = y + 0.09;
+      const top = railY - 0.05;
+      addCeilingBox(0.035, top - bottom, 0.035, ceilingMaterials.service, support.x, (top + bottom) / 2, support.z).name = "ceiling-hanger";
+    }
+  }
+}
+
+function addCeilingBox(width, height, depth, material, x, y, z) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
+  mesh.position.set(x, y, z);
+  ceilingGroup.add(mesh);
+  return mesh;
+}
+
+function addDuctSegment(batch, start, end, size, round = false) {
+  const delta = end.clone().sub(start);
+  const length = delta.length();
+  if (length < 0.015) return;
+  const geometry = round
+    ? new THREE.CylinderGeometry(size / 2, size / 2, length + 0.045, 10)
+    : new THREE.BoxGeometry(size, length + 0.045, size * 0.72);
+  const rotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize());
+  const middle = start.clone().lerp(end, 0.5);
+  geometry.applyMatrix4(new THREE.Matrix4().compose(middle, rotation, new THREE.Vector3(1, 1, 1)));
+  batch.push(geometry);
+}
+
+function addVentilation(scheme, outlets, flatY, cadY, hangers, roofHeightAt) {
+  const ductMaterials = {
+    supply: ceilingMaterials.supplyDuct,
+    return: ceilingMaterials.returnDuct,
+    exhaust: ceilingMaterials.exhaustDuct,
+    hanger: ceilingMaterials.service,
+  };
+  const batches = { supply: [], return: [], exhaust: [], hanger: hangers };
+  const exposed = scheme !== "flat";
+  const world = (x, y, z) => {
+    const point = toWorld(x, z);
+    return new THREE.Vector3(point.x, cadMode ? cadY : y, point.z);
+  };
+  const line = (kind, a, b, size) => addDuctSegment(batches[kind], world(...a), world(...b), size, kind === "exhaust" || (exposed && kind === "supply"));
+  const supplyY = scheme === "flat" ? flatY + 0.33 : officeElevation + (scheme === "mixed" ? 4.86 : 5.05);
+  const left = 110, right = 2660;
+  for (const [kind, mainZ, mainY, width] of [["supply", 1015, supplyY, 0.48], ["return", 950, supplyY + 0.42, 0.39]]) {
+    line(kind, [left, mainY, mainZ], [right, mainY, mainZ], width);
+    if (exposed && !cadMode) {
+      for (const x of [480, 1020, 1575, 2125, 2520]) {
+        line("hanger", [x, mainY + width / 2, mainZ], [x, roofHeightAt(x), mainZ], 0.025);
+      }
+    }
+    for (const terminals of outlets.values()) {
+      const points = terminals.filter((point) => point.kind === kind);
+      if (!points.length) continue;
+      const branchX = THREE.MathUtils.clamp(points.reduce((sum, point) => sum + point.x, 0) / points.length, left, right);
+      for (const direction of [-1, 1]) {
+        const side = points.filter((point) => (point.z < mainZ ? -1 : 1) === direction);
+        if (!side.length) continue;
+        const branchZ = direction < 0 ? Math.min(...side.map((point) => point.z)) : Math.max(...side.map((point) => point.z));
+        line(kind, [branchX, mainY, mainZ], [branchX, mainY, branchZ], 0.24);
+        for (const point of side) {
+          line(kind, [branchX, mainY, point.z], [point.x, mainY, point.z], 0.20);
+          line(kind, [point.x, mainY, point.z], [point.x, point.y, point.z], 0.17);
+        }
+      }
+    }
+  }
+  for (const [room, terminals] of outlets) {
+    for (const point of terminals.filter((p) => p.kind === "exhaust")) {
+      const exitX = room === "pantry" ? 2725 : 28;
+      const exhaustY = supplyY - 0.28;
+      line("exhaust", [point.x, point.y, point.z], [point.x, exhaustY, point.z], 0.17);
+      line("exhaust", [point.x, exhaustY, point.z], [exitX, exhaustY, point.z], 0.17);
+    }
+  }
+  if (!cadMode) {
+    const start = world(left, supplyY + 0.19, 980);
+    addCeilingBox(0.62, 0.80, 1.18, ceilingMaterials.service, start.x, start.y, start.z).name = "air-handler-placeholder";
+  }
+  for (const [kind, geometries] of Object.entries(batches)) {
+    if (!geometries.length) continue;
+    const geometry = mergeGeometries(geometries);
+    geometries.forEach((part) => part.dispose());
+    const mesh = new THREE.Mesh(geometry, ductMaterials[kind]);
+    mesh.name = kind === "hanger" ? "ceiling-lamp-and-duct-hangers" : `ceiling-${kind}`;
+    ceilingGroup.add(mesh);
+  }
 }
 
 function rebuildCeilingPreview() {
   clearGroup(ceilingGroup);
-  if (!ceilingEditorOpen) return;
+  if (!presentationMode && !ceilingEditorOpen) return;
   // shortcut: ceiling and equipment geometry is indicative, confirm against surveyed structure and MEP plans before construction use.
-  const { panel: material, lamp: lampMaterial, air: airMaterial, service: serviceMaterial } = ceilingMaterials;
+  const { lamp: lampMaterial, air: airMaterial, service: serviceMaterial } = ceilingMaterials;
+  const material = isWalking() ? ceilingMaterials.panelInterior : ceilingMaterials.panel;
   const cadY = officeElevation + 3.15;
+  const outlets = new Map();
+  const hangers = [];
+  const scheme = ceilingSchemeInput.value;
+  const building = CONSTRUCTION_PLAN.building;
+  const buildingWidth = (building.x1 - building.x0) / 100;
+  const buildingDepth = (building.z1 - building.z0) / 100;
+  const lowY = officeElevation + 6.54;
+  const rise = 1.75;
+  const roofHeightAt = (x) => lowY + rise * THREE.MathUtils.clamp((x - building.x0) / (building.x1 - building.x0), 0, 1);
+  const flatY = officeElevation + ceilingDesigns.flat.lobby.heightM;
+  const roofSlope = Math.atan2(rise, buildingWidth);
+  const { x0: structureX0, z0: structureZ0, x1: structureX1, z1: structureZ1 } = building;
+  const structureWidth = (structureX1 - structureX0) / 100;
+  const structureDepth = (structureZ1 - structureZ0) / 100;
+  const structureCenter = toWorld((structureX0 + structureX1) / 2, (structureZ0 + structureZ1) / 2);
+  const structureCenterY = roofHeightAt((structureX0 + structureX1) / 2);
+  if (scheme === "flat" && !cadMode) addFullCeiling(flatY, material);
+  if (!cadMode && (scheme === "open" || scheme === "mixed")) {
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(structureWidth, 0.08, structureDepth), isWalking() ? material : ceilingMaterials.roofSection);
+    roof.position.set(structureCenter.x, structureCenterY, structureCenter.z);
+    roof.rotation.z = roofSlope;
+    ceilingGroup.add(roof);
+    for (let i = 0; i < 3; i += 1) {
+      const fraction = i / 2;
+      const x = structureX0 + (structureX1 - structureX0) * fraction;
+      const p = toWorld(x, (structureZ0 + structureZ1) / 2);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, structureDepth), serviceMaterial);
+      beam.position.set(p.x, lowY + rise * ((x - building.x0) / (building.x1 - building.x0)), p.z);
+      ceilingGroup.add(beam);
+    }
+    for (const { value: z } of CONSTRUCTION_PLAN.axesZ) {
+      const p = toWorld((structureX0 + structureX1) / 2, z);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(structureWidth, 0.12, 0.14), serviceMaterial);
+      frame.position.set(p.x, structureCenterY, p.z);
+      frame.rotation.z = roofSlope;
+      ceilingGroup.add(frame);
+    }
+  }
   for (const [room, zone] of Object.entries(CEILING_ZONES)) {
-    const design = ceilingDesigns[ceilingSchemeInput.value][room];
-    const [x0,z0,x1,z1] = zone.bounds;
-    const width=(x1-x0)/100, depth=(z1-z0)/100, center=toWorld((x0+x1)/2,(z0+z1)/2);
-    const y=officeElevation+design.heightM;
-    if (design.mode !== "open") {
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(width*(design.mode === "strip" ? 0.28 : 1),0.035,depth),material);
-      panel.position.set(center.x-(design.mode === "strip" ? width*0.36 : 0),y,center.z);
-      ceilingGroup.add(panel);
-    } else {
-      const rise=1.75, low=officeElevation+6.54, slope=Math.atan2(rise,width);
-      const roof=new THREE.Mesh(new THREE.BoxGeometry(width,0.06,depth),ceilingMaterials.roofSection);
-      roof.position.set(center.x,low+rise/2,center.z); roof.rotation.z=slope; ceilingGroup.add(roof);
-      for(let i=0;i<5;i++){
-        const fraction=i/4, beam=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.1,depth),serviceMaterial);
-        const point=toWorld(x0+(x1-x0)*fraction,(z0+z1)/2);
-        beam.position.set(point.x,low+rise*fraction,center.z); ceilingGroup.add(beam);
-      }
+    const design = ceilingDesigns[scheme][room];
+    const [x0, z0, x1, z1] = zone.bounds;
+    const depth = (z1 - z0) / 100;
+    const y = scheme === "flat" ? flatY : officeElevation + design.heightM;
+    const island = scheme === "mixed" && CEILING_ISLANDS[room];
+    if (island && !cadMode) addCeilingIsland(island, y, roofHeightAt, material);
+    const lightY = officeElevation + (room === "warehouse" ? 3.85 : room === "lobby" ? 3.45 : room === "meeting" ? 3.25 : 3.08);
+    if (zone.spots && !cadMode) {
+      const track = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, depth * 0.82), serviceMaterial);
+      const trackPosition = toWorld(1590, (z0 + z1) / 2);
+      track.position.set(trackPosition.x, scheme === "flat" ? y - 0.12 : lightY, trackPosition.z);
+      ceilingGroup.add(track);
     }
     for (const point of design.points) {
-      const pos=toWorld(point.x,point.z), isLamp=point.kind==="lamp", isService=point.kind==="service";
-      const py=point.kind==="lamp" && design.mode!=="flat" ? officeElevation+3.2 : point.kind==="service" ? y+0.03 : design.mode==="open" ? officeElevation+3.8 : y-0.1;
-      const geometry=isLamp ? new THREE.BoxGeometry(0.42,0.045,0.075) : new THREE.BoxGeometry(point.kind==="supply"?0.32:0.24,0.045,0.18);
-      const pointMaterial=point.id===selectedCeilingPointId?ceilingMaterials.selected:isLamp?lampMaterial:isService?serviceMaterial:airMaterial;
-      const mesh=new THREE.Mesh(geometry,pointMaterial);
-      mesh.position.set(pos.x,py,pos.z); mesh.userData.ceilingPointId=point.id; mesh.userData.ceilingPick=true;
-      ceilingGroup.add(mesh);
-      const pick=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.45,0.6),ceilingMaterials.pick);
-      pick.position.set(pos.x,cadMode?cadY+0.04:py,pos.z); pick.userData.ceilingPointId=point.id; pick.userData.ceilingPick=true; ceilingGroup.add(pick);
-      if (isLamp && design.mode === "open") {
-        const [x0,,x1]=zone.bounds, top=officeElevation+6.54+1.75*Math.max(0,Math.min(1,(point.x-x0)/(x1-x0))), length=Math.max(0.1,top-py);
-        const rod=new THREE.Mesh(new THREE.BoxGeometry(0.025,length,0.025),serviceMaterial);
-        rod.position.set(pos.x,py+length/2,pos.z); ceilingGroup.add(rod);
+      const pos = toWorld(point.x, point.z);
+      const isLamp = point.kind === "lamp";
+      const isSpot = point.kind === "spot";
+      const isService = point.kind === "service";
+      const mounted = scheme === "flat" || (island && point.x >= island.bounds[0] && point.x <= island.bounds[2] && point.z >= island.bounds[1] && point.z <= island.bounds[3]);
+      const pendant = !mounted && (isLamp || isSpot);
+      const recessed = mounted && (isLamp || point.kind === "supply" || point.kind === "return");
+      const py = cadMode ? cadY + 0.05 : pendant ? lightY - (isSpot ? 0.08 : 0) : isSpot ? y - 0.19 : y - 0.03;
+      if (Object.hasOwn(AIR_LAYOUT[room] ?? {}, point.kind)) {
+        const roomOutlets = outlets.get(room) ?? [];
+        roomOutlets.push({ ...point, y: py });
+        outlets.set(room, roomOutlets);
       }
-      if (cadMode) {
-        const marker=new THREE.Mesh(new THREE.BoxGeometry(isLamp?0.32:0.26,0.025,isLamp?0.1:0.24),pointMaterial);
-        marker.position.set(pos.x,cadY+0.02,pos.z); ceilingGroup.add(marker);
+      const geometry = isLamp
+        ? new THREE.BoxGeometry(recessed ? 0.85 : 1.18, 0.055, recessed ? 0.25 : 0.085)
+        : isSpot
+          ? new THREE.CylinderGeometry(0.055, 0.13, 0.2, 12)
+          : !mounted && point.kind === "supply" && !cadMode
+            ? new THREE.CylinderGeometry(0.13, 0.22, 0.075, 12)
+            : new THREE.BoxGeometry(point.kind === "supply" ? 0.38 : point.kind === "return" ? 0.52 : 0.40, 0.045, point.kind === "return" ? 0.32 : 0.38);
+      const pointMaterial = point.id === selectedCeilingPointId ? ceilingMaterials.selected : isLamp || isSpot ? lampMaterial : isService ? serviceMaterial : point.kind === "return" ? ceilingMaterials.returnDuct : point.kind === "exhaust" ? ceilingMaterials.exhaustDuct : airMaterial;
+      const mesh = new THREE.Mesh(geometry, pointMaterial);
+      mesh.position.set(pos.x, py, pos.z);
+      if (isSpot) mesh.rotation.x = Math.PI;
+      mesh.userData.ceilingPointId = point.id;
+      mesh.userData.ceilingPick = true;
+      ceilingGroup.add(mesh);
+      if (ceilingEditorOpen) {
+        const pick = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.45, 0.6), ceilingMaterials.pick);
+        pick.position.set(pos.x, cadMode ? cadY + 0.04 : py, pos.z);
+        pick.visible = false;
+        pick.userData.ceilingPointId = point.id;
+        pick.userData.ceilingPick = true;
+        ceilingGroup.add(pick);
+      }
+      if (!cadMode && pendant) {
+        const top = roofHeightAt(point.x);
+        for (const dx of isSpot ? [0] : [-0.42, 0.42]) {
+          addDuctSegment(hangers, new THREE.Vector3(pos.x + dx, py + 0.035, pos.z), new THREE.Vector3(pos.x + dx, top, pos.z), 0.017);
+        }
       }
     }
   }
-  ceilingGroup.visible=ceilingEditorOpen;
+  addVentilation(scheme, outlets, flatY, cadY, hangers, roofHeightAt);
+  ceilingGroup.visible = ceilingEditorOpen || (presentationMode && !presentationExteriorView && !maintenanceMode && !cadMode);
   requestRender(true);
 }
 
@@ -2900,7 +3393,7 @@ function focusSelectedParking() {
 function rebuildParking() {
   clearGroup(parkingGroup);
   editableParking.flatMap(getParkingBays).forEach((bay, index) => addParkingBayPreview(bay, index));
-  parkingGroup.visible = parkingVisible && !cadMode;
+  parkingGroup.visible = parkingVisible && !cadMode && (!presentationMode || presentationExteriorView || maintenanceMode);
   requestRender(true);
 }
 
@@ -2952,7 +3445,7 @@ function rebuildCanopies() {
   if (Number.isInteger(selectedCanopyPostIndex) && (!selected || selectedCanopyPostIndex >= selected.posts.length)) {
     selectedCanopyPostIndex = null;
   }
-  canopyGroup.visible = !cadMode;
+  canopyGroup.visible = !cadMode && (!presentationMode || presentationExteriorView || maintenanceMode);
   requestRender(true);
 }
 
@@ -3616,9 +4109,12 @@ function addWallPiece(wall, alongCenterCm, lengthCm, baseCm, heightCm, material,
 function addEditableSolid(item, material, baseCm = 0, heightCm = item.h, cap = false) {
   const position = toWorld(item.x, item.z);
   const height = Math.max(heightCm / 100, 0.02);
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(item.w / 100, 0.02), height, Math.max(item.d / 100, 0.02)), material);
+  const geometry = new THREE.BoxGeometry(Math.max(item.w / 100, 0.02), height, Math.max(item.d / 100, 0.02));
+  if (material.map === materials.wall.map) scaleSurfaceUV(geometry, 0.75);
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set(position.x, officeElevation + baseCm / 100 + height / 2, position.z);
   mesh.rotation.y = -((item.rot ?? 0) * Math.PI) / 180;
+  mesh.userData.walkBarrier = ["wall", "low-wall", "column", "cladding"].includes(item.type);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   wallGroup.add(mesh);
@@ -4599,7 +5095,6 @@ function applyCadMode() {
     ceilingGroup.visible = ceilingEditorOpen;
     cadGroup.visible = true;
     scene.background = new THREE.Color(0xffffff);
-    scene.fog = null;
     renderer.shadowMap.enabled = false;
     controls.enabled = false;
     cadControls.enabled = true;
@@ -4617,13 +5112,12 @@ function applyCadMode() {
     ceilingGroup.visible = ceilingEditorOpen;
     cadGroup.visible = false;
     scene.background = defaultBackground.clone();
-    scene.fog = defaultFog;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.needsUpdate = true;
     cadControls.enabled = false;
     controls.enabled = true;
     toggleCadViewButton?.classList.remove("is-active");
-    setCameraPreset("default");
+    setCameraPreset(presentationMode && !presentationExteriorView ? "presentation" : "default");
   }
   syncInteriorLightingVisibility();
   rebuildWalls();
@@ -5629,7 +6123,7 @@ function applyPlanState(plan, { clearHistory = true, preserveSelection = false }
   selectedObject = previousSelection && getEditableObjectById(previousSelection.id, previousSelection.type) ? previousSelection : null;
   selectedColumnId = selectedObject?.type === "column" ? selectedObject.id : null;
   draggingObjectId = null;
-  controls.enabled = !cadMode;
+  controls.enabled = !cadMode && !isWalking();
   cadControls.enabled = cadMode;
   if (clearHistory) clearEditHistory();
   updateWallHeightLabel();
@@ -6161,7 +6655,7 @@ function startObjectInteraction(event) {
     if (!pointId) return;
     selectedCeilingPointId = pointId;
     draggingCeilingPointId = pointId;
-    activeDragPlaneY = cadMode ? officeElevation + 3.15 : officeElevation + getSelectedCeilingDesign().heightM;
+    activeDragPlaneY = hit.object.position.y;
     const planePoint = getPlanPointFromEvent(event);
     const design = getSelectedCeilingDesign();
     const point = design?.points.find((item) => item.id === pointId);
@@ -6497,6 +6991,7 @@ function roundRect(ctx, x, y, width, height, radius) {
 function setCameraPreset(preset) {
   const buildingTarget = toWorld(1377.5, 815);
   const siteTarget = toWorld((bounds.x0 + bounds.x1) / 2, (bounds.z0 + bounds.z1) / 2);
+  clearWalkInput();
   if (cadMode || preset === "cad") {
     updateCadCameraFrustum();
     cadCamera.zoom = 1;
@@ -6508,12 +7003,47 @@ function setCameraPreset(preset) {
     requestRender();
     return;
   }
+  const walking = preset === "presentation" && isWalking();
+  controls.enabled = !walking;
+  camera.fov = walking ? 62 : 48;
+  camera.updateProjectionMatrix();
+  if (preset === "presentation") {
+    const region = presentationRoom === "overview" ? null : CEILING_ZONES[presentationRoom];
+    const footprint = region?.bounds ?? [CONSTRUCTION_PLAN.building.x0, CONSTRUCTION_PLAN.building.z0, CONSTRUCTION_PLAN.building.x1, CONSTRUCTION_PLAN.building.z1];
+    const [x0, z0, x1, z1] = footprint;
+    const target = toWorld((x0 + x1) / 2, (z0 + z1) / 2);
+    if (walking) {
+      const starts = {
+        overview: [2480, 1010, Math.PI / 2],
+        lobby: [2480, 1010, Math.PI / 2],
+        meeting: [2040, 410, -1.4],
+        business: [2140, 1395, Math.PI / 2],
+        accounting: [1310, 1380, Math.PI / 2],
+      };
+      const [x, z, yaw] = starts[presentationRoom] ?? [(x0 + x1) / 2, (z0 + z1) / 2, 0];
+      let position = toWorld(x, z);
+      const eyeY = officeElevation + 1.65;
+      if (!canWalkTo(position.x, position.z, eyeY)) {
+        const offsets = [[0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]];
+        const free = offsets.find(([dx, dz]) => canWalkTo(position.x + dx, position.z + dz, eyeY));
+        position = free ? { x: position.x + free[0], z: position.z + free[1] } : toWorld(2480, 1010);
+      }
+      camera.position.set(position.x, eyeY, position.z);
+      camera.rotation.set(0.02, yaw, 0, "YXZ");
+      requestRender(true);
+      return;
+    }
+    const span = Math.max((x1 - x0) / (100 * Math.max(camera.aspect, 0.25)), (z1 - z0) / 100);
+    const distance = span * 1.3 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    controls.target.set(target.x, officeElevation + 1.3, target.z);
+    camera.position.set(target.x + distance * 0.09, officeElevation + 1.3 + distance, target.z + distance * 0.35);
+    controls.update();
+    requestRender(true);
+    return;
+  }
   if (preset === "top") {
     camera.position.set(buildingTarget.x, 42, buildingTarget.z + 0.01);
     controls.target.set(buildingTarget.x, officeElevation, buildingTarget.z);
-  } else if (preset === "walk") {
-    camera.position.set(buildingTarget.x - 5.4, 2.8, buildingTarget.z + 4.5);
-    controls.target.set(buildingTarget.x + 2.4, officeElevation + 0.9, buildingTarget.z - 0.5);
   } else {
     const narrowScreenScale = camera.aspect < 0.75 ? Math.min(2.15, 0.9 / camera.aspect) : 1;
     camera.position.set(
@@ -6576,9 +7106,17 @@ function requestRender(updateShadows = false) {
   renderFrameId = requestAnimationFrame(renderFrame);
 }
 
-function renderFrame() {
+function renderFrame(now) {
   renderFrameId = null;
-  const controlsChanged = getActiveControls().update();
+  if (isWalking()) {
+    if (walkKeys.size || walkPointers.size) {
+      const pressed = new Set([...walkKeys].map((key) => walkKeyAliases[key] ?? key));
+      for (const key of walkPointers.values()) pressed.add(key);
+      const elapsed = walkFrameTime ? Math.min((now - walkFrameTime) / 1000, 0.3) : 1 / 60;
+      walkFrameTime = now;
+      moveWalkCamera(Number(pressed.has("KeyD")) - Number(pressed.has("KeyA")), Number(pressed.has("KeyW")) - Number(pressed.has("KeyS")), elapsed * 2.3);
+      requestRender();
+    } else walkFrameTime = 0;
+  } else if (getActiveControls().update()) requestRender();
   renderer.render(scene, getActiveCamera());
-  if (controlsChanged) requestRender();
 }

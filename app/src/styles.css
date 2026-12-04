@@ -46,6 +46,7 @@ body,
   box-shadow: 0 16px 42px rgba(33, 45, 58, 0.14);
   backdrop-filter: blur(14px);
 }
+.hud button, .hud select { touch-action: manipulation; }
 
 .topbar {
   top: 14px;
@@ -1178,7 +1179,86 @@ body,
 .ceiling-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .ceiling-note { margin: 0; line-height: 1.5; }
 #app:not(.maintenance-mode) .tools [aria-label="編輯工具"] button:not(#toggleCeilingEditor):not(#toggleMaintenance):not(#togglePlanStorage) { display: none; }
+.topbar { min-height: 56px; }
+.quick-actions { display: flex; align-items: center; gap: 8px; }
+.advanced-toolbar { position: fixed; z-index: 11; top: 78px; right: 14px; max-width: calc(100vw - 28px); padding: 8px; }
+.advanced-toolbar[hidden] { display: none; }
+.advanced-toolbar .tools { flex-wrap: wrap; justify-content: flex-end; overflow: visible; }
+.presentation-panel { position: fixed; z-index: 6; left: 14px; bottom: 14px; width: min(470px, calc(100vw - 28px)); display: grid; gap: 8px; padding: 11px; }
+.presentation-panel__heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.presentation-panel__heading strong { font-size: 14px; }
+.presentation-panel__heading span { color: #68767b; font-size: 11px; }
+.presentation-schemes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.presentation-schemes button, .presentation-views button { min-height: 36px; padding: 6px 8px; border: 1px solid rgba(69, 82, 92, 0.2); border-radius: 8px; background: #fff; color: #26343d; font: inherit; font-size: 12px; cursor: pointer; }
+.presentation-schemes button.is-active, .presentation-views button.is-active { border-color: #5da392; background: #e2f0ec; color: #1d6558; font-weight: 700; }
+.presentation-room-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.presentation-room-row label { min-width: 0; display: grid; gap: 3px; color: #51606a; font-size: 11px; }
+.presentation-room-row select { min-width: 0; width: 100%; min-height: 34px; padding: 0 28px 0 8px; border: 1px solid rgba(69, 82, 92, 0.2); border-radius: 7px; background: #fff; color: #26343d; font: inherit; font-size: 12px; }
+.presentation-views { display: flex; gap: 5px; }
+.presentation-views button { min-height: 34px; padding-inline: 9px; white-space: nowrap; font-size: 11px; }
+.presentation-panel p { margin: 0; color: #5e6b70; font-size: 11px; line-height: 1.4; }
+.walk-panel { position: fixed; right: 14px; bottom: 14px; padding: 8px; text-align: center; }
+.walk-panel[hidden] { display: none; }
+.walk-panel p { margin: 0 0 6px; font-size: 11px; line-height: 1.45; }
+.walk-directions { display: grid; grid-template-columns: repeat(3, 42px); gap: 4px; justify-content: center; }
+.walk-directions button { min-height: 42px; border: 1px solid #bbc7c8; border-radius: 8px; background: #fff; color: #26343d; font: inherit; font-size: 20px; cursor: pointer; touch-action: none; user-select: none; }
+.walk-directions button:first-child { grid-column: 2; }
+.walk-directions button:nth-child(2) { grid-column: 1; }
+.walk-directions button:active { background: #dceee8; }
+#app.is-walking #scene { cursor: grab; }
+#app.is-walking #scene:active { cursor: grabbing; }
+@media (pointer: coarse) { .walk-keyboard { display: none; } }
+.plan-storage-panel { z-index: 12; left: auto; right: 14px; bottom: 14px; }
+.ceiling-editor { top: 150px; z-index: 12; }
+@media (max-width: 760px) {
+  .topbar { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 8px; }
+  .quick-actions { gap: 5px; }
+  .quick-actions .icon-button { width: 46px; flex-basis: 46px; }
+  .advanced-toolbar { top: 68px; right: 10px; left: 10px; max-width: none; padding: 7px; }
+  .advanced-toolbar .tools { justify-content: flex-start; }
+  .presentation-panel { left: 10px; right: 10px; bottom: 10px; width: auto; gap: 6px; padding: 9px; }
+  .walk-panel { right: 10px; bottom: 10px; }
+  #app.is-walking .presentation-panel { top: 82px; bottom: auto; }
+  .presentation-panel__heading strong { font-size: 13px; }
+  .presentation-panel__heading span { font-size: 10px; }
+  .presentation-schemes button { min-height: 34px; padding: 5px 4px; font-size: 11px; }
+  .presentation-room-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+  .presentation-views { gap: 4px; }
+  .presentation-views button { padding-inline: 7px; font-size: 10px; }
+  .presentation-panel p { font-size: 10px; }
+  .plan-storage-panel { left: 10px; right: 10px; top: 148px; bottom: auto; max-height: calc(100dvh - 158px); overflow: auto; }
+  .ceiling-editor { top: auto; }
+}
+@media (max-width: 380px) {
+  .brand strong { font-size: 13px; }
+  .brand span { font-size: 10px; }
+  .presentation-panel__heading span { display: none; }
+  .presentation-room-row { grid-template-columns: minmax(0, 1fr); }
+  .presentation-views button { flex: 1; }
+}
 @media (max-width: 700px) {
   .ceiling-editor { top: auto; right: 10px; bottom: 10px; left: 10px; width: auto; max-height: 43vh; padding: 11px; gap: 7px; }
   .ceiling-fields { gap: 6px; }
+}
+
+#app > .advanced-toolbar {
+  top: var(--toolbar-top, 82px);
+  max-height: 34dvh;
+  overflow: auto;
+}
+#app > .editor-panel {
+  position: fixed;
+  z-index: 12;
+  top: var(--editor-top, 148px);
+  right: 14px;
+  bottom: auto;
+  left: auto;
+  max-height: calc(100dvh - var(--editor-top, 148px) - 10px);
+  overflow: auto;
+}
+#app:has(.advanced-toolbar:not([hidden])) .presentation-panel,
+#app:has(.editor-panel:not([hidden])) .walk-panel { display: none; }
+.editor-panel[hidden] { display: none; }
+@media (max-width: 760px) {
+  #app > .editor-panel { right: 10px; left: 10px; width: auto; }
 }

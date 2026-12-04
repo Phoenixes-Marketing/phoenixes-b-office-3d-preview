@@ -7,12 +7,18 @@
   </head>
   <body>
     <main id="app">
-      <canvas id="scene"></canvas>
+      <canvas id="scene" tabindex="-1" aria-label="封王 288 號 3D 模型"></canvas>
       <header class="hud topbar">
         <div class="brand">
           <strong>封王實業288號</strong>
           <span>2026/07</span>
         </div>
+        <div class="quick-actions" aria-label="展示工具列">
+          <button id="toggleExteriorView" class="icon-button" type="button" title="切回建築外觀" aria-label="切回建築外觀"><i data-lucide="building-2"></i><span>看外觀</span></button>
+          <button id="toggleAdvancedPanel" class="icon-button" type="button" title="開啟進階編輯" aria-label="開啟進階編輯" aria-expanded="false" aria-controls="advancedToolbar"><i data-lucide="settings-2"></i><span>進階</span></button>
+        </div>
+      </header>
+      <section class="hud advanced-toolbar" id="advancedToolbar" hidden>
         <div class="tools" aria-label="模型工具列">
           <div class="tool-group" aria-label="視角工具">
             <button id="resetView" class="icon-button" type="button" title="重置視角" aria-label="重置視角"><i data-lucide="rotate-ccw"></i><span>重置</span></button>
@@ -39,8 +45,51 @@
             <button id="togglePlanStorage" class="icon-button" type="button" title="開啟版本與備份" aria-label="開啟版本與備份" aria-expanded="false" aria-controls="planStoragePanel"><i data-lucide="save"></i><span>版本</span></button>
           </div>
         </div>
-      </header>
-      <section class="hud ceiling-editor" id="ceilingEditor" hidden>
+      </section>
+      <section class="hud presentation-panel" id="presentationPanel" aria-label="天花方案比較">
+        <div class="presentation-panel__heading"><strong>三種天花方案</strong><span>配置示意｜高度與機電需現場核對</span></div>
+        <div class="presentation-schemes" role="group" aria-label="選擇天花方案">
+          <button type="button" data-presentation-scheme="mixed" aria-pressed="true">局部平頂</button>
+          <button type="button" data-presentation-scheme="flat" aria-pressed="false">全區平頂</button>
+          <button type="button" data-presentation-scheme="open" aria-pressed="false">工業風外露</button>
+        </div>
+        <div class="presentation-room-row">
+          <label><span>查看空間</span><select id="presentationRoom">
+            <option value="overview">全區總覽</option>
+            <option value="lobby">入口／櫃檯</option>
+            <option value="meeting">20 人會議室</option>
+            <option value="business">開放辦公區</option>
+            <option value="accounting">會計區</option>
+            <option value="gm">總經理室</option>
+            <option value="deputy">協理室</option>
+            <option value="maintenance">維修部</option>
+            <option value="maintenanceStore">維修部儲藏室</option>
+            <option value="warehouse">倉庫區</option>
+            <option value="showroom">產品展示／介紹室</option>
+            <option value="toiletNorth">北側廁所</option>
+            <option value="toiletSouth">南側廁所</option>
+            <option value="accountArchive">會計檔案室</option>
+            <option value="pantry">茶水間</option>
+            <option value="utility">通訊／總電源區</option>
+            <option value="hall">中央走道</option>
+          </select></label>
+          <div class="presentation-views" role="group" aria-label="選擇比較視角">
+            <button type="button" id="presentationInterior" aria-pressed="false">室內漫遊</button>
+            <button type="button" id="presentationPlan" class="is-active" aria-pressed="true">俯看配置</button>
+          </div>
+        </div>
+        <p id="presentationHint">會議室、業務區與會計區試排獨立吊掛板，與玻璃留縫。鋼架與吊點須現場核對。</p>
+      </section>
+      <section class="hud walk-panel" id="walkPanel" aria-label="室內移動" hidden>
+        <p><span class="walk-keyboard">W A S D 或方向鍵移動<br></span>按住方向鍵移動，拖曳轉頭</p>
+        <div class="walk-directions">
+          <button type="button" data-walk-key="KeyW" aria-label="向前走">↑</button>
+          <button type="button" data-walk-key="KeyA" aria-label="向左走">←</button>
+          <button type="button" data-walk-key="KeyS" aria-label="向後走">↓</button>
+          <button type="button" data-walk-key="KeyD" aria-label="向右走">→</button>
+        </div>
+      </section>
+      <section class="hud editor-panel ceiling-editor" id="ceilingEditor" hidden>
         <div class="ceiling-editor__header"><div><strong>天花板／冷氣／照明試排</strong><span>配置估算｜非施工圖</span></div><div><button id="collapseCeilingEditor" class="mini-icon-button" type="button" title="收合試排面板" aria-label="收合試排面板" aria-expanded="true"><i data-lucide="chevron-down"></i></button><button id="closeCeilingEditor" class="mini-icon-button" type="button" title="關閉" aria-label="關閉天花設備"><i data-lucide="x"></i></button></div></div>
         <label class="ceiling-field"><span>方案</span><select id="ceilingScheme"><option value="mixed">局部平頂</option><option value="flat">全區平頂</option><option value="open">工業風外露</option></select></label>
         <label class="ceiling-field"><span>區域</span><select id="ceilingRoom"><option value="lobby">入口／櫃檯（約 29 m²）</option><option value="meeting">20 人會議室（約 56 m²）</option><option value="business">業務辦公區（約 45 m²）</option><option value="accounting">會計區（約 28 m²）</option></select></label>
@@ -56,7 +105,7 @@
         <label class="ceiling-field"><span>照明分路（燈具點）</span><select id="ceilingCircuit"><option value="window">窗側</option><option value="inner">內側</option><option value="projection">投影區</option><option value="aisle">走道</option></select></label>
         <p id="ceilingNote" class="ceiling-note">可在 2D 圖拖曳橘色燈具與藍色風口；需核對梁底、消防、照度及空調計算。</p>
       </section>
-      <section class="hud panel wall-height-panel" id="wallHeightPanel" hidden>
+      <section class="hud editor-panel panel wall-height-panel" id="wallHeightPanel" hidden>
         <label class="wall-height-control">
           <span><i class="wall-swatch wall-swatch--exterior" aria-hidden="true"></i>外牆 <output id="exteriorWallHeightValue">5.60m</output></span>
           <input id="exteriorWallHeight" type="number" min="1.5" max="6" step="0.05" value="5.6" inputmode="decimal" aria-label="外牆高度公尺" />
@@ -70,7 +119,7 @@
           <input id="columnHeight" type="number" min="1.5" max="10" step="0.05" value="5.6" inputmode="decimal" aria-label="全部柱子高度公尺" />
         </label>
       </section>
-      <section class="hud plan-storage-panel" id="planStoragePanel" hidden>
+      <section class="hud editor-panel plan-storage-panel" id="planStoragePanel" hidden>
         <div class="plan-storage__header">
           <div class="plan-storage__title">
             <strong>版本與備份</strong>
@@ -97,7 +146,7 @@
         </div>
         <input id="importPlanFile" class="visually-hidden" type="file" accept=".json,application/json" />
       </section>
-      <section class="hud canopy-editor" id="canopyEditor" hidden>
+      <section class="hud editor-panel canopy-editor" id="canopyEditor" hidden>
         <div class="canopy-editor__header">
           <div class="canopy-editor__title">
             <strong>遮雨棚編輯</strong>
@@ -151,7 +200,7 @@
           <button id="resetCanopies" type="button"><i data-lucide="rotate-ccw"></i><span>重設兩座範例</span></button>
         </div>
       </section>
-      <section class="hud canopy-editor parking-editor" id="parkingEditor" hidden>
+      <section class="hud editor-panel canopy-editor parking-editor" id="parkingEditor" hidden>
         <div class="canopy-editor__header">
           <div class="canopy-editor__title">
             <strong>停車規劃</strong>
@@ -180,7 +229,7 @@
           <button id="resetParking" type="button"><i data-lucide="rotate-ccw"></i><span>回到建議配置</span></button>
         </div>
       </section>
-      <section class="hud sign-editor" id="signEditor" hidden>
+      <section class="hud editor-panel sign-editor" id="signEditor" hidden>
         <div class="sign-editor__header">
           <div class="sign-editor__title">
             <strong>屋頂招牌編輯</strong>
@@ -205,7 +254,7 @@
           <button id="resetSigns" type="button"><i data-lucide="rotate-ccw"></i><span>重設兩面招牌</span></button>
         </div>
       </section>
-      <section class="hud facade-material-panel" id="facadeMaterialPanel" hidden>
+      <section class="hud editor-panel facade-material-panel" id="facadeMaterialPanel" hidden>
         <div class="facade-material-panel__header">
           <div class="facade-material-panel__title">
             <strong>入口材質試配</strong>
@@ -228,7 +277,7 @@
         </div>
         <p class="facade-material-panel__note">只會更換入口左側牆、入口外側天花板與自動門上方牆面；室內天花板、招牌與其他外牆不受影響。</p>
       </section>
-      <section class="hud column-editor" id="columnEditor" hidden>
+      <section class="hud editor-panel column-editor" id="columnEditor" hidden>
         <div class="column-editor__header">
           <div class="column-editor__title">
             <strong>物件編輯</strong>
